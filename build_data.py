@@ -198,6 +198,17 @@ for (d, pid), es in bids.items():
     for e in entries:
         out_entries.append(dict(key=key, date=str(d), player=sc["name"], team=e["team"], bid=e["bid"], result=e["status"]))
 
+# ---- budget trades (executed, money only; the player legs don't touch the budget)
+traded_in = collections.Counter()
+for f in glob.glob(f"{RAW}/trade/p*/*.json"):
+    for r in json.load(open(f))["responses"][0]["data"]["table"]["rows"]:
+        amt = (r.get("budgetAmountTradeObj") or {}).get("budget")
+        if amt and r["resultCode"] == "EXECUTED":
+            c = {x["key"]: x["content"] for x in r["cells"] if x.get("key") in ("from", "to")}
+            v = float(amt.replace("$", "").replace(",", ""))
+            traded_in[c["from"]] -= v
+            traded_in[c["to"]] += v
+
 # ---- budgets
 st = first(f"{RAW}/st/*.json")["data"]["fantasyTeamInfo"]
 budgets = []
@@ -209,8 +220,9 @@ for tid, info in st.items():
     last = period_for(dumps[-1] if out else TODAY)
     budgets.append(dict(team=name, spent=spent[name], remaining=rem, status="Eliminated" if out else "Alive",
                         eliminated_on=str(dumps[-1]) if out else None,
-                        lost=START_BUDGET - spent[name] if out else 0.0,
-                        traded=START_BUDGET - spent[name] - rem if not out else 0.0,
+                        lost=START_BUDGET + traded_in[name] - spent[name] if out else 0.0,
+                        traded=traded_in[name],
+                        unexplained=START_BUDGET + traded_in[name] - spent[name] - rem if not out else 0.0,
                         adds=adds[name], periods=periods.index(last) + 1))
 
 # ---- checks
@@ -223,7 +235,8 @@ print("player-dates", len(out_bids), "entries", len(out_entries), "team_fp", len
 print("claim runs", collections.Counter(b["date"] for b in out_bids))
 print(f"spent {tot_spent} lost {tot_lost} remaining {tot_rem} start {start} -> reconciles: {start - tot_spent - tot_lost == tot_rem}")
 print("won bids in bids.json", won_total, "(spent also counts FA claims with a bid)")
-print("budget trades (alive teams, nonzero):", {b["team"]: b["traded"] for b in budgets if b["traded"]})
+print("budget trades:", {b["team"]: b["traded"] for b in budgets if b["traded"]})
+print("unexplained budget gaps (alive teams):", {b["team"]: b["unexplained"] for b in budgets if b["unexplained"]})
 print("eliminated:", [(b["team"], b["eliminated_on"], b["lost"]) for b in budgets if b["status"] == "Eliminated"])
 print("adds", sum(adds.values()), "periods so far", periods.index(period_for(TODAY)) + 1)
 print("no game log:", unfetched)
