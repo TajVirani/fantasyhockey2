@@ -41,7 +41,7 @@ for t in first(f"{RAW}/sched/*.json")["data"]["tableList"]:
             name, v = c[i]["content"], c[i + 1].get("content", "")
             if "League Average" not in name and v not in ("", None):
                 rows.append(dict(key=f"{ws}|{name}", week_start=str(ws), week_end=str(we), team=name, fp=float(v)))
-    if any(r["fp"] for r in rows):
+    if we < TODAY and any(r["fp"] for r in rows):  # a week still being played has partial points
         team_fp += rows
 periods.sort()
 
